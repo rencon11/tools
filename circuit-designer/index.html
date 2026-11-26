@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>回路設計エディタ (Schematic Designer)</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- トップツールバー -->
+    <header id="toolbar">
+      <div class="toolbar-group brand">
+        <span class="brand-icon" aria-hidden="true">⚡</span>
+        <span class="brand-title">Circuit Designer</span>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- 操作モード -->
+      <div class="toolbar-group" role="group" aria-label="編集ツール">
+        <button id="tool-select" class="tool-btn active" data-tool="select" title="選択・移動 (V)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 4l7 16 2.5-6.5L20 11z"/>
+          </svg>
+          <span>選択</span>
+        </button>
+        <button id="tool-wire" class="tool-btn" data-tool="wire" title="配線 (W)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="5" cy="19" r="2.5"/>
+            <circle cx="19" cy="5" r="2.5"/>
+            <path d="M7.5 19H12V5h4.5"/>
+          </svg>
+          <span>配線</span>
+        </button>
+        <button id="tool-pan" class="tool-btn" data-tool="pan" title="画面移動 (H / 中ドラッグ)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3"/>
+          </svg>
+          <span>移動</span>
+        </button>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- 編集アクション -->
+      <div class="toolbar-group" role="group" aria-label="編集操作">
+        <button id="btn-undo" class="icon-btn" title="元に戻す (Ctrl+Z)" disabled>↶</button>
+        <button id="btn-redo" class="icon-btn" title="やり直す (Ctrl+Y)" disabled>↷</button>
+        <button id="btn-rotate" class="icon-btn" title="90度回転 (R)" disabled>⟳</button>
+        <button id="btn-delete" class="icon-btn danger" title="削除 (Delete)" disabled>🗑</button>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- シミュレーション -->
+      <div class="toolbar-group" role="group" aria-label="シミュレーション">
+        <button id="btn-sim" class="sim-btn" title="簡易シミュレーションを実行/停止 (Space)">
+          <span class="sim-dot"></span>
+          <span id="sim-label">シミュレーション: OFF</span>
+        </button>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- ズーム・表示 -->
+      <div class="toolbar-group" role="group" aria-label="表示">
+        <button id="btn-zoom-out" class="icon-btn" title="縮小">－</button>
+        <span id="zoom-display" class="zoom-label">100%</span>
+        <button id="btn-zoom-in" class="icon-btn" title="拡大">＋</button>
+        <button id="btn-zoom-fit" class="text-btn" title="全体表示">全体</button>
+        <button id="btn-grid-snap" class="text-btn active" title="グリッドスナップ切替">Grid</button>
+        <button id="btn-open-end-dot" class="text-btn" title="未接続の配線先端に丸を表示">先端丸</button>
+      </div>
+
+      <div class="toolbar-spacer"></div>
+
+      <!-- サンプル・ファイル操作 -->
+      <div class="toolbar-group" role="group" aria-label="ファイル">
+        <select id="preset-select" class="preset-select" title="サンプル回路を読み込む">
+          <option value="">サンプル回路...</option>
+          <option value="led-basic">基本: LED点灯回路</option>
+          <option value="voltage-divider">基本: 抵抗分圧回路</option>
+          <option value="logic-and">論理: ANDゲート実験</option>
+        </select>
+        <button id="btn-export-image" class="text-btn" title="SVG / PNG / JPG画像として出力">画像出力</button>
+        <button id="btn-export-json" class="text-btn" title="JSONファイルとして保存">保存</button>
+        <label class="text-btn file-label" title="JSONファイルを読み込む">
+          開く
+          <input type="file" id="input-import-json" accept=".json" hidden>
+        </label>
+        <button id="btn-clear" class="text-btn danger-text" title="キャンバスをすべてクリア">クリア</button>
+      </div>
+    </header>
+
+    <!-- メインワークスペース -->
+    <div id="workspace">
+      <!-- 左：部品パレット -->
+      <aside id="palette-panel" aria-label="部品パレット">
+        <div class="panel-header">
+          <span>部品ライブラリ</span>
+        </div>
+        <div class="palette-search-wrap">
+          <input type="text" id="palette-search" placeholder="部品を検索..." autocomplete="off">
+        </div>
+        <div id="palette-list" class="palette-list">
+          <!-- JSでカテゴリ・部品を生成 -->
+        </div>
+        <div class="palette-hint">
+          クリックまたはドラッグで配置<br>
+          <code>R</code> 回転 / <code>W</code> 配線 / <code>Del</code> 削除
+        </div>
+      </aside>
+
+      <!-- 中央：SVG回路図キャンバス -->
+      <main id="canvas-container">
+        <svg id="schematic-svg" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <pattern id="grid-minor" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1e293b" stroke-width="0.75"/>
+            </pattern>
+            <pattern id="grid-major" width="100" height="100" patternUnits="userSpaceOnUse">
+              <rect width="100" height="100" fill="url(#grid-minor)"/>
+              <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#334155" stroke-width="1.2"/>
+            </pattern>
+            <filter id="led-glow" x="-60%" y="-60%" width="220%" height="220%">
+              <feGaussianBlur stdDeviation="4" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+
+          <!-- パン・ズーム対象グループ -->
+          <g id="viewport">
+            <rect id="grid-bg" x="-5000" y="-5000" width="10000" height="10000" fill="url(#grid-major)"/>
+            <g id="layer-wires"></g>
+            <g id="layer-junctions"></g>
+            <g id="layer-components"></g>
+            <g id="layer-overlays"></g>
+            <g id="layer-preview"></g>
+          </g>
+        </svg>
+
+        <!-- ステータスバー -->
+        <div id="status-bar">
+          <span id="status-mode">モード: 選択</span>
+          <span id="status-coords">X: 0, Y: 0</span>
+          <span id="status-counts">部品: 0 / 配線: 0</span>
+          <span id="status-message" class="status-msg"></span>
+        </div>
+      </main>
+
+      <!-- 右：プロパティ＆BOMパネル -->
+      <aside id="inspector-panel" aria-label="インスペクタ">
+        <div class="panel-tabs">
+          <button class="tab-btn active" data-tab="properties">プロパティ</button>
+          <button class="tab-btn" data-tab="bom">部品表 (BOM)</button>
+        </div>
+
+        <div id="tab-properties" class="tab-content active">
+          <div id="no-selection" class="empty-state">
+            <p>部品または配線を選択すると、ここでパラメータを編集できます。</p>
+            <p class="sub-hint">シミュレーション中はスイッチをクリックしてON/OFFを切り替えられます。</p>
+          </div>
+          <form id="prop-form" class="prop-form hidden" onsubmit="return false;">
+            <div class="prop-group">
+              <label for="prop-type">種類</label>
+              <input type="text" id="prop-type" readonly>
+            </div>
+            <div class="prop-group">
+              <label for="prop-ref">参照番号 (RefDes)</label>
+              <input type="text" id="prop-ref" placeholder="例: R1">
+            </div>
+            <div class="prop-group" id="prop-value-group">
+              <label for="prop-value" id="prop-value-label">定数 / 値</label>
+              <input type="text" id="prop-value" placeholder="例: 1kΩ">
+            </div>
+            <div class="prop-group hidden" id="prop-color-group">
+              <label for="prop-color">LED発光色</label>
+              <select id="prop-color">
+                <option value="#ef4444">赤 (Red)</option>
+                <option value="#22c55e">緑 (Green)</option>
+                <option value="#3b82f6">青 (Blue)</option>
+                <option value="#eab308">黄 (Yellow)</option>
+                <option value="#f8fafc">白 (White)</option>
+              </select>
+            </div>
+            <div class="prop-group hidden" id="prop-switch-group">
+              <label>スイッチ状態</label>
+              <button type="button" id="prop-switch-toggle" class="toggle-btn">OFF</button>
+            </div>
+            <div class="prop-group">
+              <label>回転角度</label>
+              <div class="btn-row">
+                <button type="button" id="prop-rotate-btn" class="secondary-btn">90° 回転</button>
+                <span id="prop-angle-val" class="angle-badge">0°</span>
+              </div>
+            </div>
+            <div class="prop-group sim-info hidden" id="prop-sim-info">
+              <label>シミュレーション状態</label>
+              <div id="prop-sim-detail" class="sim-detail-box">-</div>
+            </div>
+            <div class="prop-actions">
+              <button type="button" id="prop-delete-btn" class="danger-btn">この部品を削除</button>
+            </div>
+          </form>
+
+          <div id="wire-selection" class="prop-form hidden">
+            <div class="prop-group">
+              <label>選択中</label>
+              <input type="text" value="配線 (Wire)" readonly>
+            </div>
+            <div class="prop-group">
+              <label>配線情報</label>
+              <div id="wire-sim-detail" class="sim-detail-box">シミュレーションOFF</div>
+            </div>
+            <div class="prop-actions">
+              <button type="button" id="wire-delete-btn" class="danger-btn">この配線を削除</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="tab-bom" class="tab-content">
+          <div class="bom-header">
+            <span>部品一覧</span>
+            <button id="btn-copy-bom" class="small-btn" title="CSV形式でクリップボードにコピー">CSVコピー</button>
+          </div>
+          <div class="bom-table-wrap">
+            <table id="bom-table">
+              <thead>
+                <tr>
+                  <th>番号</th>
+                  <th>種類</th>
+                  <th>値</th>
+                </tr>
+              </thead>
+              <tbody id="bom-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <!-- 画像エクスポートモーダル -->
+  <div id="export-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="export-modal-title">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="export-modal-title">画像エクスポート設定</h2>
+        <button type="button" id="btn-close-export" class="icon-btn" title="閉じる">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="prop-group">
+          <label for="export-format">ファイル形式</label>
+          <select id="export-format">
+            <option value="svg">SVG (.svg)</option>
+            <option value="png">PNG (.png)</option>
+            <option value="jpg">JPEG (.jpg)</option>
+          </select>
+        </div>
+
+        <div class="prop-group">
+          <label for="export-bg">背景</label>
+          <select id="export-bg">
+            <option value="dark">ダーク (#0b1120)</option>
+            <option value="white">白 (#ffffff) ※線色を自動反転</option>
+            <option value="transparent">透明 (SVG / PNGのみ)</option>
+          </select>
+        </div>
+
+        <div class="prop-group">
+          <label for="export-wire-mode">配線の色</label>
+          <select id="export-wire-mode">
+            <option value="current">現在の表示色（通常 / シミュレーション色）</option>
+            <option value="custom">指定した色を使用</option>
+          </select>
+        </div>
+
+        <div class="prop-group hidden" id="export-wire-color-group">
+          <label for="export-wire-color">配線カラー指定</label>
+          <div class="color-picker-row">
+            <input type="color" id="export-wire-color" value="#38bdf8">
+            <input type="text" id="export-wire-color-hex" value="#38bdf8" maxlength="7">
+          </div>
+        </div>
+
+        <div class="prop-group" id="export-scale-group">
+          <label for="export-scale">解像度スケール (PNG / JPG)</label>
+          <select id="export-scale">
+            <option value="1">1x (標準)</option>
+            <option value="2" selected>2x (高精細)</option>
+            <option value="3">3x (超高精細)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="btn-cancel-export" class="secondary-btn">キャンセル</button>
+        <button type="button" id="btn-confirm-export" class="primary-btn">ダウンロード</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>

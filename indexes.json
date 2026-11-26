@@ -13,5 +13,10 @@
     "name": "文字数カウンター",
     "description": "テキストの文字数をカウントするツールです。",
     "path": "/character-counter"
+  },
+  {
+    "name": "回路設計エディタ",
+    "description": "電子回路図の作成・配線・簡易シミュレーション・BOM出力ができるツールです。",
+    "path": "/circuit-designer"
   }
 ]

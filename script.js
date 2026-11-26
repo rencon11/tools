@@ -19,13 +19,17 @@ async function assembly() {
       block.appendChild(descElem);
       document.getElementById("tools").appendChild(block);
       block.href = path;
-      block.addEventListener('click', ev => {
+      block.addEventListener('click', async ev => {
         if (moving) {
           return;
         }
         moving = true;
         //history.pushState(null, null, path);
-        document.getElementById("select").animate(
+        const selectElem = document.getElementById("select");
+        const iframeContainer = document.getElementById("iframe-container");
+        const iframeHeader = document.getElementById("iframe-header");
+
+        const selectAnimation = selectElem.animate(
           [
             { opacity: 1, transform: "translateX(0px)" },
             { opacity: 0, transform: "translateX(-200px)" }
@@ -35,19 +39,35 @@ async function assembly() {
             easing: "ease-in",
             fill: "forwards"
           }
-        )
+        );
+
         frame = document.createElement('iframe');
+        const frameLoaded = new Promise(resolve => {
+          frame.addEventListener('load', resolve, { once: true });
+          frame.addEventListener('error', resolve, { once: true });
+        });
         frame.src = (location.pathname + path).replaceAll("//", "/");
-        setTimeout(() => {
-          document.getElementById("select").style.display = "none";
-          document.getElementById("iframe-header").style.display = "block";
-          document.getElementById("iframe-container").style.display = "flex";
-          document.getElementById("iframe-container").appendChild(frame);
-          setTimeout(() => {
-          document.getElementById("iframe-container").style.opacity = "1";
-          }, 100);
+
+        iframeContainer.style.display = "flex";
+        iframeContainer.style.pointerEvents = "none";
+        iframeContainer.appendChild(frame);
+
+        try {
+          await selectAnimation.finished;
+          selectElem.style.display = "none";
+          iframeHeader.style.display = "block";
+
+          await frameLoaded;
+          requestAnimationFrame(() => {
+            iframeContainer.style.opacity = "1";
+            iframeContainer.style.pointerEvents = "";
+            moving = false;
+          });
+        } catch (err) {
+          iframeContainer.style.pointerEvents = "";
           moving = false;
-        }, 500)
+          throw err;
+        }
       })
     } catch (e) {
       console.log("組み立て中にエラーが発生しました: " + e.message)
