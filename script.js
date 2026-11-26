@@ -1,4 +1,6 @@
 let moving = false;
+const homeTitle = document.title;
+
 
 async function assembly() {
   let frame = null;
@@ -62,6 +64,10 @@ async function assembly() {
             iframeContainer.style.opacity = "1";
             iframeContainer.style.pointerEvents = "";
             moving = false;
+            const frameTitle = frame.contentDocument?.title;
+            if(frameTitle) {
+              document.title = frameTitle;
+            }
           });
         } catch (err) {
           iframeContainer.style.pointerEvents = "";
@@ -97,6 +103,7 @@ async function assembly() {
       if (frame) {
         frame.remove();
       }
+      document.title = homeTitle;
       moving = false;
     }, 500)
   })
